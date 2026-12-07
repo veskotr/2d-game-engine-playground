@@ -163,7 +163,11 @@ sle::core::Result<bool> SceneLoader::loadData(const nlohmann::json& data, sle::e
         }
         const auto linked = references.resolveLinks();
         if (linked.ok() && hasTileLayers) scene.getTileLayers() = std::move(tileLayers);
-        if (linked.ok()) scene.getTilemapPlacements() = std::move(tilemapPlacements);
+        if (linked.ok()) {
+            auto& placements = scene.getTilemapPlacements();
+            placements.reserve(placements.size() + tilemapPlacements.size());
+            for (auto& placement : tilemapPlacements) placements.push_back(std::move(placement));
+        }
         return linked;
     }
     catch (const std::exception& ex) {

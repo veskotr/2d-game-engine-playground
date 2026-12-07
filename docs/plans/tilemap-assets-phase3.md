@@ -12,13 +12,13 @@
 
 ## Status and constraints
 
-Checkpoint requested by the user on 2026-11-27. Phase 3 is partially implemented;
-unit/native checks pass, but the desktop smoke fails and a confirmed shared-map
-save issue remains. Read [the resume handoff](tilemap-assets-phase3-handoff.md)
-before continuing. Do not treat the unchecked acceptance criteria as complete.
-The user explicitly requested committing and pushing the current working tree,
-including existing phase 0–2/editor and workflow changes.
-
+Implementation resumed and reviewed on 2026-12-07. The checkpoint save and desktop
+reload blockers are fixed, along with all P1/P2 findings from independent review.
+Core automated acceptance passes; see the completion record below for actual
+commands, coverage, and the deferred minor sampling issue. The original task
+checklists below describe the planned work; the dated evidence is authoritative.
+The 2026-11-27 checkpoint and historical results remain in
+[the handoff](tilemap-assets-phase3-handoff.md).
 - Use the existing T1 JSON shape: `sle-tilemap`, version 1; map-level grid, tileset key table, streaming settings, and layers whose cells contain `x`, `y`, `set`, `tile`.
 - The `Tilemap` component contains `asset` and `sortingOffset`; Transform owns placement translation. No layer origin, rotation, scale, or independent entity placement.
 - Multiple tilesets can contribute cells to one layer. Tile identity is the pair of map-local tileset key and tile UUID.
@@ -121,3 +121,73 @@ including existing phase 0–2/editor and workflow changes.
 - Compatible legacy scenes convert without visual/physics changes; incompatible ones remain usable in their original representation with an explanation.
 - Undo, external conflict handling, project switching, missing assets, placement deletion and scene teardown preserve ownership and data integrity.
 - Phase 4 streaming/palette redesign remains explicitly deferred; actual validation is recorded before completion is claimed.
+
+## Completion record — 2026-12-07
+
+Implemented and regression-tested:
+
+- Pending map drafts remain dirty/saveable after removal of their last placement
+  and across scene switches. New Scene, same-scene reopen, and project workspace
+  reset clear discarded drafts and histories that can retain them. Ordinary saved
+  scene histories remain available when there are no map drafts. Map content participates in
+  async project/document revision guards, including edits made during I/O.
+- Preview readiness compares the same temporary-map document that native preview
+  accepted. Fresh-project creation, painting, save/reopen, translation, and repeated
+  placement now run through the Windows desktop smoke.
+- Prefab loading appends resolved placements and forwards runtime asset lookup to
+  validation/live loading; ordinary spawns no longer remove existing maps. Removing
+  a spawned map preserves other placements. Empty maps validate declared tilesets
+  before replacing working runtime resources.
+- Compact map persistence respects the 16 MiB reader limit, including preview and
+  save/reopen for 100,000 cells. Conversion accepts roundoff from fractional aligned
+  origins and rejects subcell offsets. Mixed selections containing a map expose no
+  rotate/scale drag. Picking/framing bounds use atlas-region sizes at map scale.
+- The conversion desktop smoke exercises the actual command, undo, redo, save and
+  reopen. The distribution smoke now creates a native map shared by two scenes,
+  verifies one shared package, relocates the export, removes the source atlas, and
+  launches the delivered executable from an unrelated directory.
+
+Validation executed in this session:
+
+- Installed Linux Gradle 9.5.1 from `tools/editor`, using `-g /tmp/sle-cross-gradle`,
+  `test --offline --no-daemon --console=plain`,
+  `--project-cache-dir /tmp/sle-phase3-project-cache` and
+  `-PsleBuildDir=/tmp/sle-phase3-editor-build`: **555 tests, no failures/errors/skips**.
+  Final log: `/tmp/sle-resume-editor-final.log`.
+- `cmake --build /tmp/sle-runtime-session1 --parallel 4` passed, then
+  `ctest --test-dir /tmp/sle-runtime-session1 -L integration -LE windowed --output-on-failure`:
+  **64/64 passed**. Logs: `/tmp/sle-resume-native-full-{build,tests}.log`.
+- Windows Debug rebuilt `sle_editor_native`, `integration_tilemap_scene_path`,
+  `integration_tilemap_collision_path`, and `integration_tilemap_render_path`;
+  `ctest --test-dir build/debug -C Debug -R '^integration_tilemap_(scene|collision|render)_path$' --output-on-failure`:
+  **3/3 passed**, including pixel rendering. Log:
+  `/tmp/sle-resume-windows-native-final.log`.
+- Windows editor `gradlew.bat --offline --no-daemon --console=plain
+  -PsleBuildDir=C:\projects\engine\build\phase3-editor-windows run --args=<smoke>`:
+  fresh-map/conversion passes in Dark and Light; legacy tile-painting, docking,
+  distribution, and runtime smokes all pass.
+  Logs: `/tmp/sle-resume-light-smoke.log`,
+  `/tmp/sle-resume-distribution-smoke.log`, `/tmp/sle-resume-desktop-final.log`.
+- Windows Release `sle_runtime_bundle` rebuilt. Linux Release `engine_app` rebuilt
+  and bundled with the normal CMake bundler using the same dependency notices from
+  the cached source checkout. Both manifests report engine **0.35.1**; editor is
+  **0.36.1**. The old `/tmp` dependency sources were incomplete, so Linux configured
+  with explicit `FETCHCONTENT_SOURCE_DIR_*` pointing at `build/release/_deps`,
+  disconnected dependency fetching, and X11 (`GLFW_BUILD_WAYLAND=OFF`). No dependency
+  revisions changed. The temporary bundler config uses those cached notice paths.
+- `python3 docs/guide/check_links.py`: **573 references, zero broken**.
+- `git -c core.whitespace=cr-at-eol diff --check` passes; existing CRLF files retained.
+
+Independent review completed. P1/P2 findings were fixed with focused regressions
+and the full suites above. Deferred minor: inserting/replacing a map through Lua
+`setComponent` still uses default texture sampling instead of a project's atlas
+sampling override; ordinary scene loading and spawned prefabs preserve the override.
+No separate human/manual editor session, installer validation, or hosted release run
+was performed. Automated Windows smokes provide desktop coverage; Linux windowed
+checks were excluded and actual rendering was verified on Windows.
+
+Decisions retained from the checkpoint: runtime tileset partitions remain private,
+preview snapshots remain immutable temporary files (removed at JVM exit), and
+legacy conversion never creates independently movable layers. Focus streaming and
+the redesigned palette remain phase 4. Changes stay in the existing feature
+checkout; no merge or publication is part of this resume.

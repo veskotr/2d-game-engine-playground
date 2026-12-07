@@ -1,6 +1,6 @@
 # Polish pass: tiles, activity, cameras, launcher, editor UI
 
-Status: **Phases 0, 1 and 2 implemented** (Phase 2 validated 2026-11-27, uncommitted). Phases 3–10 are planned.
+Status: **Phases 0–3 implemented** (Phase 3 reviewed and validated 2026-12-07; see [completion record](tilemap-assets-phase3.md#completion-record--2026-12-07)). Phases 4–10 remain planned.
 This plan sets the structure so each track can land gradually, one phase at a
 time. The user's notes from real use go in the feedback log at the end.
 

@@ -29,7 +29,8 @@ scripting::ScriptEntityRef ScriptApiImpl::instantiatePrefab(const std::string& p
             for(auto& [entityKey,components]:resolvedOverrides.items())
                 components=runtime.resolveProjectComponents(components);
         const auto result=PrefabLoader::instantiate(runtime.resolveProjectAsset(path),runtime.getScene(),key,resolvedOverrides,entity::Entity(parent.id),
-            [this](const std::string& texture) { return runtime.spriteTextureFilter(texture); });
+            [this](const std::string& texture) { return runtime.spriteTextureFilter(texture); },
+            [this](const std::string& asset) { return runtime.resolveTileAsset(asset, false); });
         if(!result.ok()) {error=result.error();return {};}
         return {result.value().getID()};
     } catch(const std::exception& failure) { error=failure.what();return {}; }

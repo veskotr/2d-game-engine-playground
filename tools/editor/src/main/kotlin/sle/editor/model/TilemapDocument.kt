@@ -33,7 +33,11 @@ internal data class TilemapDocument private constructor(val source: JsonObject) 
     val tilesets get() = source.getValue("tilesets").jsonArray.associate {
         it.jsonObject.getValue("key").jsonPrimitive.int to it.jsonObject.getValue("asset").jsonPrimitive.content
     }
-    fun serialize() = documentJson.encodeToString(JsonElement.serializer(), source) + "\n"
+    fun serialize(): String {
+        val encoded = source.toString()
+        require(encoded.encodeToByteArray().size <= MAX_TILEMAP_BYTES) { "Tilemap exceeds 16 MiB" }
+        return encoded
+    }
 
     /** Adapter for existing paint tools. Qualified IDs keep stamps/fill/copy unambiguous. */
     fun projectedLayers(reference: String, translation: Vec2 = Vec2(0.0, 0.0)) = JsonArray(source.getValue("layers").jsonArray.map { raw ->

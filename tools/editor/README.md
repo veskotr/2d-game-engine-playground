@@ -867,8 +867,15 @@ Use **Create → Tilemap → New Tilemap…** to save a `.tilemap.json` beneath 
 or **Place Existing Tilemap…** to reuse one. The hierarchy contains the placing
 entity. Its Transform moves all layers together; layers have no independent origin.
 Selecting it opens the palette. **Add Tileset** permits mixed tilesets on one layer.
-Painting and scene transforms share Undo/Redo; saving the scene saves dirty maps.
+Painting and scene transforms share Undo/Redo; saving the scene saves dirty maps,
+including maps whose last placement was removed. Pending maps stay in the current
+workspace across scene switches. New Scene, reopening the current scene, and
+project replacement clear discarded drafts and their cached history.
 External source/identity conflicts fail safely. Use **Convert Legacy Tile Layers…**
 for compatible old scenes, and project export to include map dependencies.
 The existing `--fresh-tilemap-smoke` now covers creation, painting, save/reopen,
-movement and repeated placement and prints `TILEMAP_PLACEMENT_SMOKE_PASS` as well.
+movement, repeated placement, and explicit legacy conversion with undo/redo and
+save/reopen. It prints `TILEMAP_PLACEMENT_SMOKE_PASS` and
+`TILEMAP_CONVERSION_SMOKE_PASS` as well. The project distribution smoke exports
+two scenes referencing one native map and checks shared packaging and relocated
+runtime startup without the source atlas.

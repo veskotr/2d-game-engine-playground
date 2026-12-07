@@ -154,6 +154,10 @@ editor debug HUD. The default remains true for Sandbox/legacy hosted callers;
 standalone input policy is unchanged. Docking and presenter lifetime are editor
 responsibilities; see the [workspace guide](../topics/EditorWorkspace.md).
 
+Dynamic prefab instantiation retains existing map placements and forwards runtime
+asset resolution to both staging and live loading. Declared tilesets are validated
+even for maps without layers, so broken replacements fail before publication.
+
 `TilemapLoader` validates shared map assets and resolves their tileset-qualified
 cells into local runtime partitions. Placement views apply current entity
 translation consistently to rendering, preview bounds, and terrain collision;

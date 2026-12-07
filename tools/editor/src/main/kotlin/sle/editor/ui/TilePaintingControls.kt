@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import sle.editor.model.*
+import sle.editor.viewport.Vec2
 import sle.editor.project.OpenedProject
 import sle.editor.project.assets.AssetKind
 import sle.editor.project.assets.AssetSnapshot
@@ -121,6 +122,10 @@ internal fun SyncTilePainting(scene: SceneWorkspaceState, project: OpenedProject
         }
     }
     SideEffect {
+        scene.tilemapTileSizes = options.orEmpty().flatMap { source ->
+            val reference = source.palette?.reference ?: return@flatMap emptyList()
+            source.regions.map { (id, region) -> (reference to id) to Vec2(region.width.toDouble(), region.height.toDouble()) }
+        }.toMap()
         painting.configure(layer?.id, option?.palette, scene)
         painting.images = images
     }

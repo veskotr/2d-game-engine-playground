@@ -224,7 +224,18 @@ internal suspend fun runProjectDistributionSmoke(window: JFrame,canvas: ()->Engi
         val instance = PrefabInstance(prefabId, "shared-instance", template)
         val main = documents.open(room.assets.resolve("Room.scene.json"))
         val first = SceneDocument.parse(main.source)
-        val expanded = first.copy(entities = first.entities + template.instantiate(instance.key).entities)
+        val legacy = requireNotNull(first.tileLayers)
+        val tilesetReference = TileLayerDocument(legacy.first().jsonObject).tileset
+        val converted = convertLegacyTilemap("Shared terrain", legacy,
+            listOf(TilePalette(tilesetReference, 16, 16, emptyList())))
+        val mapPath = room.assets.resolve("Shared.tilemap.json")
+        sle.editor.project.assets.ProjectAssetOperations(room).createFile("Shared.tilemap.json", converted.map.serialize().encodeToByteArray())
+        val mapId = AssetIdentity.read(AssetIdentity.sidecar(mapPath))
+        val placing = EntityDocument(name = "Shared terrain", components = buildJsonObject {
+            putJsonObject("Tilemap") { put("asset", mapPath.toString().replace('\\', '/')); put("sortingOffset", 0) }
+        }).withPose(ScenePose(position = converted.translation))
+        val expanded = first.copy(tileLayers = null,
+            entities = first.entities + template.instantiate(instance.key).entities + placing)
         documents.saveLinked(main.path, expanded, listOf(instance), main.assets, main) { canonicalSceneDocument(it) }
         val second = expanded.copy(key = "second-tilemap-room", name = "Second tilemap room")
         documents.saveLinked(room.assets.resolve("Second.scene.json"), second, listOf(instance), main.assets, null) { canonicalSceneDocument(it) }
@@ -239,9 +250,11 @@ internal suspend fun runProjectDistributionSmoke(window: JFrame,canvas: ()->Engi
         val shared = release.getValue("packages").jsonArray.first().jsonObject
         check(shared.getValue("path").jsonPrimitive.content == "shared.slepkg")
         check(release.getValue("owners").jsonObject[prefabId] == shared.getValue("id"))
+        check(release.getValue("owners").jsonObject[mapId] == shared.getValue("id"))
         for (path in packages) {
             ZipFile(game.folder.resolve(path).toFile()).use { archive ->
                 check((archive.getEntry("assets/Shared.prefab.json") != null) == (path == "shared.slepkg"))
+                check((archive.getEntry("assets/Shared.tilemap.json") != null) == (path == "shared.slepkg"))
             }
         }
         val moved = Files.move(game.folder, source.resolve("Moved Room"))

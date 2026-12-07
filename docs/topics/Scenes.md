@@ -41,7 +41,10 @@ is used for runtime partitioning, including negative grid coordinates.
 Create → Tilemap offers New Tilemap, Place Existing Tilemap, and explicit
 conversion of legacy inline layers. Selecting a placement exposes its shared
 layers in the existing palette. Painting uses map-local coordinates; scene Undo
-and Redo include map edits, and scene Save writes dirty referenced maps first.
+and Redo include map edits, and scene Save writes pending map drafts first, even
+when their last placement has been removed. Drafts remain shared across scene
+switches; creating a new scene, reopening the current scene, or resetting the
+project workspace discards them after the normal unsaved-changes confirmation.
 Draft previews use immutable temporary map snapshots. Saves reject changed source
 bytes or asset identities. Export follows scene → map → tileset → atlas references.
 Standalone scene/prefab packages cannot bundle map dependencies; use project export.

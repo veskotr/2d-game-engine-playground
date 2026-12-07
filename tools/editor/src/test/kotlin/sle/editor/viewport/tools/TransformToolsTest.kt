@@ -52,6 +52,21 @@ class TransformToolsTest {
         assertTrue((expected-actual).length()<1e-9,"$message: expected $expected, was $actual")
     private fun escape()=KeyEvent(Canvas(),KeyEvent.KEY_PRESSED,0,0,KeyEvent.VK_ESCAPE,KeyEvent.CHAR_UNDEFINED)
 
+    @Test fun rotateAndScaleAreUnavailableForMixedMapSelections() {
+        val scene = scene()
+        val first = scene.sprite("First", Vec2(-2.0, 0.0))
+        val map = scene.sprite("Map", Vec2(0.0, 0.0))
+        val last = scene.sprite("Last", Vec2(2.0, 0.0))
+        val state = scene.entity(map)!!
+        state.document = state.document.copy(components = JsonObject(state.document.components +
+            ("Tilemap" to buildJsonObject { put("asset", ""); put("sortingOffset", 0) })))
+        scene.select(first); scene.selection.toggle(map); scene.selection.toggle(last)
+        for (tool in listOf(ViewportToolId.Rotate, ViewportToolId.Scale)) {
+            assertTrue(Rig(scene, camera, tool = tool).host.handles().isEmpty(), "A map locks rotation and scale for the whole selection")
+        }
+        assertFalse(scene.entities.any { it.gestureActive })
+    }
+
     /** Presses the ring at screen angle 0 and turns it [degrees] counter-clockwise in small steps. */
     private fun turn(rig: Rig,degrees: Double,ctrl: Boolean=false,release: Boolean=true) {
         val ring=rig.host.handles().single()

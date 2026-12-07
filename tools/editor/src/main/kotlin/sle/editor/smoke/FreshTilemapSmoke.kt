@@ -3,6 +3,7 @@ package sle.editor.smoke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
 import sle.editor.model.*
 import sle.editor.project.*
 import sle.editor.project.assets.AssetBrowserState
@@ -185,6 +186,43 @@ internal suspend fun runFreshTilemapSmoke(
     await("Second map placement did not share painted cells") { scene.tileLayer(layer)?.cells == before && canvas()?.authoringReady() == true }
     check(scene.entities.count { "Tilemap" in it.document.components } == 2)
     check(scene.document().tileLayers.isNullOrEmpty())
+    // Exercise explicit legacy conversion through the real menu, including undo and persistence.
+    val sourceMap = TilemapDocument.parse(Files.readString(mapAsset))
+    val legacyLayers = JsonArray(sourceMap.projectedLayers("map", Vec2(16.0, 24.0)).map { element ->
+        val json = element.jsonObject
+        JsonObject(json + mapOf(
+            "tileset" to JsonPrimitive(sourceMap.tilesets.getValue(0)),
+            "cells" to JsonArray(json.getValue("cells").jsonArray.map { cell ->
+                JsonObject(cell.jsonObject + ("tile" to JsonPrimitive(cell.jsonObject.getValue("tile").jsonPrimitive.content.substringAfter(':'))))
+            }),
+        ))
+    })
+    val legacyPath = opened.assets.resolve("Legacy.scene.json")
+    val legacy = withContext(Dispatchers.IO) {
+        documents.save(legacyPath, ProjectDocumentKind.Scene,
+            SceneDocument(name = "Legacy", tileLayers = legacyLayers).serialize(), emptyMap(), null, ::canonicalSceneDocument)
+    }
+    scene.openProject(legacy)
+    await("Legacy scene did not load") { canvas()?.authoringReady() == true && tileLayers()?.convertLegacy != null }
+    val convertedPath = opened.assets.resolve("Maps/Converted.tilemap.json")
+    sle.editor.ui.EditorFilePicker.answerNext { listOf(convertedPath.toFile()) }
+    checkNotNull(tileLayers()?.convertLegacy).invoke()
+    await("Conversion did not create a map placement") { scene.activeTilemap()?.path == convertedPath && canvas()?.authoringReady() == true }
+    check(scene.document().tileLayers.isNullOrEmpty())
+    check(scene.tileLayer(layer)?.cells == before)
+    check(scene.tileLayer(layer)?.grid(checkNotNull(tools.tilePainting.palette))?.origin == Vec2(16.0, 24.0))
+    scene.undo()
+    check(scene.document().tileLayers == legacyLayers && scene.entities.none { "Tilemap" in it.document.components })
+    scene.redo()
+    val convertedSource = scene.serialize()
+    val converted = withContext(Dispatchers.IO) {
+        scene.saveTilemaps()
+        documents.save(legacyPath, ProjectDocumentKind.Scene, convertedSource, scene.allAssets(), scene.projectDocument, ::canonicalSceneDocument)
+    }
+    scene.savedProject(converted, convertedSource)
+    scene.openProject(documents.open(legacyPath))
+    await("Converted scene did not survive reopen") { scene.tileLayer(layer)?.cells == before && canvas()?.authoringReady() == true }
+    println("TILEMAP_CONVERSION_SMOKE_PASS")
     println("TILEMAP_PLACEMENT_SMOKE_PASS")
     println("FRESH_TILEMAP_SMOKE_PASS")
 }

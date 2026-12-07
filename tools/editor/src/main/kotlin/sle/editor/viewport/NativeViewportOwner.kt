@@ -286,7 +286,7 @@ internal class NativeViewportOwner(
     }
     fun authoringReady(): Boolean = actualMode == desiredMode && desiredMode != ViewportMode.Sandbox &&
         (desiredMode!=ViewportMode.Scene || actualScenePlayback==Playback.Stopped) &&
-        desiredDocument == lastGoodPreview && (if (desiredMode == ViewportMode.Scene) scene?.serialize()
+        desiredDocument == lastGoodPreview && (if (desiredMode == ViewportMode.Scene) scene?.previewSerialize()
         else gizmos?.state?.document?.let { document ->
             if(scene!=null) isolatedComponentPreview(document,scene!!.entities.map { it.document.key }).serialize() else document.serialize()
         }) == lastGoodPreview

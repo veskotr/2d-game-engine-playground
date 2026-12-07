@@ -3,6 +3,18 @@
 Date: 2026-11-27. The user requested saving progress, committing, and pushing the
 current changes before phase 3 is complete. Resume only when requested.
 
+## Resume on 2026-12-07
+
+The checkpoint below is historical. Implementation resumed in the existing
+feature checkout. The shared-map pending-save bug and the preview-readiness
+failure have been fixed. Independent review completed and its P1/P2 findings
+entered a focused regression/fix pass: prefab resource retention and asset
+resolution, strict empty-map dependency staging, bounded compact persistence,
+async map revision snapshots, fractional legacy offsets, mixed transform locks,
+and selection bounds for atlas-region overhang.
+
+Current validation and any remaining limits are recorded in the phase 3 plan.
+
 ## Binding scope
 
 Implement [the phase 3 plan](tilemap-assets-phase3.md) and T1 of

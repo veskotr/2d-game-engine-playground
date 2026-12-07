@@ -120,7 +120,12 @@ std::vector<entity::TileLayer> loadTilemap(const std::string& asset,
     if (map["streaming"]["mode"] != "always")
         core::Log::warn("Tilemap '{}': focus streaming is not available yet; loading the whole map", asset);
     std::vector<entity::TileLayer> result;
-    for (const auto& layer : map["layers"]) {
+    auto layers = map["layers"];
+    const bool validateOnly = layers.empty();
+    // Even an empty map owns its declared dependencies. Stage them before replacing a live map.
+    if (validateOnly) layers.push_back({{"id", "00000000-0000-4000-8000-000000000000"}, {"name", "Dependencies"},
+        {"drawOrder", 0}, {"visible", true}, {"locked", false}, {"collision", true}, {"cells", Json::array()}});
+    for (const auto& layer : layers) {
         for (const auto& set : map["tilesets"]) {
             Json cells = Json::array();
             for (const auto& cell : layer["cells"]) if (cell["set"] == set["key"])
@@ -133,7 +138,7 @@ std::vector<entity::TileLayer> loadTilemap(const std::string& asset,
             auto& output = resolved.front();
             // Private runtime partitions preserve tileset-qualified tile identities.
             output.id += ":" + std::to_string(set["key"].get<int>());
-            result.push_back(std::move(output));
+            if (!validateOnly) result.push_back(std::move(output));
         }
     }
     return result;

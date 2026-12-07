@@ -628,8 +628,7 @@ private fun launchEditor(args: Array<String>) = application {
                     canvas?.finishGesture();scenePlayback.stop();authoring.getOrNull()?.newDocument();scene.getOrNull()?.newScene()
                     editingSceneKey=null;selectedTab=2
                 },workspaceRevision={
-                    listOf(authoring.getOrNull()?.let { Triple(it.document,it.assets,it.drafts) },scene.getOrNull()?.document(),
-                        scene.getOrNull()?.entities?.map { Triple(it.document,it.assets,it.drafts) })
+                    listOf(authoring.getOrNull()?.let { Triple(it.document,it.assets,it.drafts) },scene.getOrNull()?.contentRevision())
                 },uiScale={uiScale},setUiScale={uiScale=it},
                 startupScenes=assets?.snapshot?.pathsById?.entries?.filter { it.value.endsWith(".scene.json",true) }?.map { it.key to it.value }?.sortedBy { it.second } ?: emptyList(),onBounds={id,bounds -> if(projectSmoke || runtimeSmoke) projectFields[id]=bounds})
             SideEffect { projectActions=commands;sle.editor.ui.EditorFileLocations.projectAssets=project.opened?.let { it.root.resolve(it.document.assetRoot) } }

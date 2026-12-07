@@ -90,7 +90,7 @@ internal fun transformFrame(scene: SceneWorkspaceState, mode: PivotMode): Transf
     val selected = scene.selection.keys.filter { scene.entity(it) != null }
     val roots = (if(selected.size > 1) scene.selectionRoots() else listOf(active))
         .filter { scene.entity(it)?.document?.components?.containsKey("Transform") == true }
-    if(roots.isEmpty()) return null
+    if(roots.isEmpty() || roots.any { scene.entity(it)?.document?.components?.containsKey("Tilemap") == true }) return null
     val pivot = if(mode == PivotMode.Pivot) pose.position
         else selected.mapNotNull { entityWorldBounds(scene.worldDocument(it)) }.reduceOrNull(Bounds::union)?.center ?: pose.position
     if(!pivot.x.isFinite() || !pivot.y.isFinite()) return null

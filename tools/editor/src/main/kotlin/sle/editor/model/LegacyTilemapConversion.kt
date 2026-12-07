@@ -3,6 +3,7 @@ package sle.editor.model
 import kotlinx.serialization.json.*
 import sle.editor.viewport.Vec2
 import kotlin.math.round
+import kotlin.math.abs
 
 internal data class LegacyTilemapConversion(val map: TilemapDocument, val translation: Vec2)
 
@@ -18,15 +19,18 @@ internal fun convertLegacyTilemap(name: String, layers: JsonArray, palettes: Lis
         require(set.width == palette(first).width && set.height == palette(first).height && layer.pixelsPerUnit == first.pixelsPerUnit) {
             "${layer.name} uses a different grid or pixels-per-unit; it cannot be converted to one map without rescaling"
         }
-        val delta = layer.grid(set).origin - grid.origin
-        fun offset(value: Double, size: Double): Long {
+        val origin = layer.grid(set).origin
+        fun offset(coordinate: Double, origin: Double, size: Double): Long {
+            val value = coordinate - origin
             val units = value / size
-            require(units.isFinite() && units == round(units) && units in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()) {
+            val rounded = round(units)
+            val tolerance = 4 * ((Math.ulp(coordinate) + Math.ulp(origin) + Math.ulp(value)) / size + Math.ulp(units))
+            require(units.isFinite() && tolerance < 0.25 && abs(units - rounded) <= tolerance && units in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()) {
                 "${layer.name} has an origin that does not align with the map grid"
             }
-            return units.toLong()
+            return rounded.toLong()
         }
-        val dx = offset(delta.x, grid.size.x); val dy = offset(delta.y, grid.size.y)
+        val dx = offset(origin.x, grid.origin.x, grid.size.x); val dy = offset(origin.y, grid.origin.y, grid.size.y)
         buildJsonObject {
             put("id", layer.id); put("name", layer.name); put("drawOrder", layer.drawOrder)
             put("visible", layer.visible); put("locked", layer.locked); put("collision", layer.collisionEnabled)

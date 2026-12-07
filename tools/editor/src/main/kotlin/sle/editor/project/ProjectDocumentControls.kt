@@ -35,7 +35,7 @@ internal fun projectDocumentControls(project: ProjectWorkspaceState,browser: Ass
         scene?.let { Triple(it.key,it.file,it.projectDocument) }
         else prefab?.let { Triple(it.document.key,it.file,it.projectDocument) }
     fun revision(kind: ProjectDocumentKind): Any? = if(kind==ProjectDocumentKind.Scene)
-        scene?.let { listOf(it.file,it.projectDocument,it.document(),it.allAssets(),it.entities.map { e -> e.drafts to e.fieldErrors }) }
+        scene?.contentRevision()
         else prefab?.let { listOf(it.file,it.projectDocument,it.document,it.assets,it.drafts,it.fieldErrors) }
     fun failure(kind: ProjectDocumentKind?,text: String?) {
         if(kind==ProjectDocumentKind.Prefab) prefab?.error=text else scene?.error=text

@@ -4,6 +4,7 @@
 #include <sle/engine/SceneLoader.hpp>
 #include <sle/engine/Runtime.hpp>
 #include <sle/engine/ScriptApiImpl.hpp>
+#include <sle/engine/PrefabLoader.hpp>
 #include <sle/scene/Scene.hpp>
 #include <sle/scene/components/SpriteRenderer.hpp>
 
@@ -183,6 +184,36 @@ void checkNativeMaps(const Json& legacy, const sle::SceneLoader::AssetLookup& re
         throw std::runtime_error(error);
     if (runtime.getScene().getTilemapPlacements().size() != 1)
         throw std::runtime_error("Lua Tilemap insertion did not stage map resources");
+    int regressionFailures = 0;
+    const auto verify = [&](bool passed, const char* message) {
+        if (!passed) { std::cerr << message << '\n'; ++regressionFailures; }
+    };
+    const auto ordinary = api.instantiatePrefab((std::filesystem::current_path() / "prefabs/actor.prefab.json").string(), "ordinary", Json::object(), {}, error);
+    if (ordinary.id == 0) std::cerr << "Ordinary prefab error: " << error << '\n';
+    verify(ordinary.id != 0 && runtime.getScene().getTilemapPlacements().size() == 1,
+        "Spawning an ordinary prefab removed existing tilemap placements");
+    const auto prefabPath = path.string() + ".prefab.json";
+    Cleanup prefabCleanup{prefabPath};
+    {
+        std::ofstream out(prefabPath);
+        out << Json{{"root", "map"}, {"entities", Json::array({{{"key", "map"}, {"components", placement}}})}};
+    }
+    const auto spawned = api.instantiatePrefab(prefabPath, "spawned-map", Json::object(), {}, error);
+    if (spawned.id == 0) std::cerr << "Map prefab error: " << error << '\n';
+    verify(spawned.id != 0 && runtime.getScene().getTilemapPlacements().size() == 2,
+        "Spawning a map prefab failed to resolve project tilesets or retain existing placements");
+    if (spawned.id != 0) runtime.getScene().destroyEntity(sle::entity::Entity(spawned.id));
+    verify(runtime.getScene().getTilemapPlacements().size() == 1,
+        "Destroying a spawned map affected another placement");
+    auto emptyBrokenMap = map;
+    emptyBrokenMap["layers"] = Json::array();
+    emptyBrokenMap["tilesets"][0]["asset"] = "project-asset://ffffffff-ffff-4fff-8fff-ffffffffffff";
+    { std::ofstream out(path); out << emptyBrokenMap; }
+    sle::entity::Scene brokenTarget;
+    const auto brokenResult = sle::SceneLoader::loadData(scene, brokenTarget, "broken.scene.json", {}, resolve);
+    verify(!brokenResult.ok(), "Strict map staging accepted a missing declared tileset in a map without layers");
+    { std::ofstream out(path); out << map; }
+    if (regressionFailures) throw std::runtime_error("Tilemap spawn/staging regressions: " + std::to_string(regressionFailures));
     if (api.setComponent({owner.getID()}, "Tilemap", {{"asset", "missing.tilemap.json"}}, error) ||
         api.getComponent({owner.getID()}, "Tilemap")["asset"] != path.generic_string())
         throw std::runtime_error("Failed Lua map replacement changed the authored component");

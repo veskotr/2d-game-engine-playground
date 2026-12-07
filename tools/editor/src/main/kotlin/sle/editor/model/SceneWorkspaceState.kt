@@ -100,7 +100,7 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         }
         return entities.map { it.document.key }.filter { it in chosen && !ancestorSelected(it) }
     }
-    val dirty get() = snapshot()!=saved || entities.any { it.fieldErrors.isNotEmpty() } || referencedTilemaps().any { it.dirty }
+    val dirty get() = snapshot()!=saved || entities.any { it.fieldErrors.isNotEmpty() } || mapDrafts.values.any { it.dirty }
     val canUndo get()=history.canUndo
     val canRedo get()=history.canRedo
     fun document() = SceneDocument(key,name,entities.map { it.document },parents,prefabInstances,tileLayers)
@@ -114,9 +114,13 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         return mapDrafts[path] ?: runCatching { TilemapDraft.open(path) }.getOrNull()?.also { mapDrafts[path] = it }
     }
     fun activeTilemap() = selected?.document?.let(::mapDraft)
+    /** Parsed atlas region dimensions supplied by the project's asset inventory, in pixels. */
+    var tilemapTileSizes by mutableStateOf<Map<Pair<String, String>, Vec2>>(emptyMap())
+    fun contentRevision(): Any = listOf(file, projectDocument, document(), allAssets(), entities.map { it.drafts to it.fieldErrors },
+        mapDrafts.mapValues { it.value.document })
     fun referencedTilemaps() = entities.mapNotNull { mapDraft(it.document) }.distinct()
     fun saveTilemaps() {
-        val pending = referencedTilemaps().filter { it.dirty }
+        val pending = mapDrafts.values.filter { it.dirty }
         pending.forEach { it.checkSource() }
         pending.forEach { it.save() }
     }
@@ -591,11 +595,15 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         val map = mapDraft(it)?.document
         val bounds = map?.let { source ->
             val size = Vec2(source.cellWidth / source.pixelsPerUnit, source.cellHeight / source.pixelsPerUnit)
+            val tilesets = source.tilesets
             val points = source.source.getValue("layers").jsonArray.flatMap { layer ->
                 if (layer.jsonObject.getValue("visible").jsonPrimitive.boolean) layer.jsonObject.getValue("cells").jsonArray.flatMap { raw ->
                     val cell = raw.jsonObject
                     val lower = pose.position + Vec2(cell.getValue("x").jsonPrimitive.int * size.x, cell.getValue("y").jsonPrimitive.int * size.y)
-                    listOf(lower, lower + size)
+                    val set = tilesets[cell.getValue("set").jsonPrimitive.int]
+                    val pixels = tilemapTileSizes[set to cell.getValue("tile").jsonPrimitive.content]
+                    val extent = pixels?.let { Vec2(it.x / source.pixelsPerUnit, it.y / source.pixelsPerUnit) } ?: size
+                    listOf(lower, lower + extent)
                 } else emptyList()
             }
             sle.editor.viewport.Bounds.of(points)
@@ -695,11 +703,22 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         }
         restore(target)
     }
+    /** Called only when replacing/discarding the workspace, never on a normal scene switch. */
+    fun discardTilemapChanges() {
+        if (mapDrafts.isEmpty()) return
+        cancelTileGesture?.invoke()
+        mapDrafts.clear()
+        // These timelines close over shared drafts; they cannot outlive an explicit discard.
+        history.clear()
+        parkedScenes.clear()
+    }
     fun newScene() {
         cancelTileGesture?.invoke()
         selected?.cancelGesture()
         rememberTileView()
         parkScene(null)
+        discardTilemapChanges()
+        tilemapTileSizes = emptyMap()
         key=UUID.randomUUID().toString();name="New Scene";entities=emptyList();parents=emptyMap();selection.clear()
         activeTileLayer=null;tileSelections=emptyMap()
         tileLayers=null;extras=emptyMap();prefabInstances=emptyList();file=null;projectDocument=null;history.clear();error=null;message=null;saved=snapshot()
@@ -715,6 +734,7 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         cancelTileGesture?.invoke()
         selected?.cancelGesture()
         rememberTileView()
+        if (target == file?.toAbsolutePath()?.normalize()) discardTilemapChanges()
         parkScene(target)
         val parked = parkedScenes.remove(target)?.takeIf { previous ->
             val baseline = previous.baseline

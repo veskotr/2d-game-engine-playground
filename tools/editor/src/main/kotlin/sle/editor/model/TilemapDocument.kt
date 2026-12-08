@@ -71,6 +71,11 @@ internal data class TilemapDocument private constructor(val source: JsonObject) 
         return parse(JsonObject(source + ("layers" to JsonArray(converted))).toString())
     }
 
+    fun withStreaming(mode: String, chunkCells: Int, loadRadius: Int, unloadRadius: Int): TilemapDocument =
+        parse(JsonObject(source + ("streaming" to buildJsonObject {
+            put("mode", mode); put("chunkCells", chunkCells); put("loadRadius", loadRadius); put("unloadRadius", unloadRadius)
+        })).toString())
+
     fun addTileset(reference: String): TilemapDocument {
         if (reference in tilesets.values) return this
         val key = (0..tilesets.size).first { it !in tilesets }

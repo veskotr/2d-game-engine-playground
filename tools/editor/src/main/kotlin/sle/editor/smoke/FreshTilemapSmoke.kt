@@ -41,6 +41,7 @@ internal suspend fun runFreshTilemapSmoke(
     tileLayers: () -> TileLayerCreation?,
     paletteBesideDetails: () -> Boolean,
     bounds: Map<String, androidx.compose.ui.geometry.Rect>,
+    paletteHostingCheck: suspend () -> Unit = {},
 ) {
     val fixture = Path.of("tests/data/tilemap-fresh")
     val reports = Path.of(System.getProperty("sle.smokeReport")).parent
@@ -54,8 +55,11 @@ internal suspend fun runFreshTilemapSmoke(
     suspend fun await(message: String, condition: () -> Boolean) {
         repeat(300) {
             if (condition()) return
-            delay(30)
+            try { delay(30) } catch (e: kotlinx.coroutines.CancellationException) {
+                throw IllegalStateException("$message: smoke cancelled; window visible=${window.isVisible}, displayable=${window.isDisplayable}", e)
+            }
         }
+        println("FRESH_AWAIT_TIMEOUT $message")
         error(message)
     }
     fun capture(name: String) {
@@ -73,6 +77,24 @@ internal suspend fun runFreshTilemapSmoke(
         documents.save(map, ProjectDocumentKind.Scene, SceneDocument(name = "Room").serialize(), emptyMap(), null, ::canonicalSceneDocument)
     })
     await("Viewport did not load the empty scene") { canvas()?.authoringReady() == true }
+
+    // A native map can configure streaming before this project has any tilesets.
+    await("New map action unavailable in the empty project") { tileLayers()?.newMap != null }
+    val emptyMap = opened.assets.resolve("Maps/Empty.tilemap.json")
+    sle.editor.ui.EditorFilePicker.answerNext { listOf(emptyMap.toFile()) }
+    checkNotNull(tileLayers()?.newMap).invoke()
+    await("Empty map streaming controls were hidden") { "TilemapStreaming" in bounds && scene.activeTilemap()?.path == emptyMap }
+    val earlyRobot = Robot()
+    fun clickUi(rect: androidx.compose.ui.geometry.Rect) {
+        val origin = (window as javax.swing.RootPaneContainer).contentPane.locationOnScreen
+        earlyRobot.mouseMove(origin.x + rect.center.x.roundToInt(), origin.y + rect.center.y.roundToInt())
+        earlyRobot.mousePress(BUTTON1_DOWN_MASK); earlyRobot.mouseRelease(BUTTON1_DOWN_MASK)
+    }
+    clickUi(bounds.getValue("TilemapStreaming"))
+    await("Streaming form could not open without a tileset") { "TilemapStreamingApply" in bounds }
+    scene.openProject(withContext(Dispatchers.IO) { documents.open(map) })
+    await("Empty scene did not reopen") { scene.activeTilemap() == null && canvas()?.authoringReady() == true }
+    println("EMPTY_TILEMAP_STREAMING_SMOKE_PASS")
 
     // 0.2/0.3: New Tileset… on the selected texture opens the slicer; Create Tileset writes the file.
     val texture = "Textures/Colors.png"
@@ -117,6 +139,32 @@ internal suspend fun runFreshTilemapSmoke(
     delay(300)
     capture("fresh-tilemap-palette.png")
 
+    // Phase 4: pick a two-cell rectangular stamp on the actual atlas canvas, then a single tile.
+    await("Tile Palette atlas did not appear") { bounds["TilePaletteAtlas"]?.let { it.width > 1 && it.height > 1 && it.left > 0 && it.top > 0 } == true }
+    val atlas = bounds.getValue("TilePaletteAtlas")
+    val atlasRobot = Robot().apply { autoDelay = 50; mouseRelease(BUTTON1_DOWN_MASK) }
+    window.toFront(); window.requestFocus()
+    delay(250)
+    val contentOrigin = (window as javax.swing.RootPaneContainer).contentPane.locationOnScreen
+    println("FRESH_ATLAS_BOUNDS rect=$atlas content=$contentOrigin window=${window.bounds}")
+    fun atlasCursor(fraction: Double) {
+        atlasRobot.mouseMove(contentOrigin.x + atlas.center.x.roundToInt(),
+            contentOrigin.y + (atlas.top + atlas.height * fraction).roundToInt())
+    }
+    atlasCursor(.25)
+    atlasRobot.mousePress(BUTTON1_DOWN_MASK)
+    try { delay(150); atlasCursor(.75); delay(150) } finally { atlasRobot.mouseRelease(BUTTON1_DOWN_MASK) }
+    await("Atlas drag did not preserve the two-cell stamp") {
+        tools.tilePainting.brushPattern()?.let { it.width == 1L && it.height == 2L && it.tiles.size == 2 } == true
+    }
+    atlasCursor(.25); atlasRobot.mousePress(BUTTON1_DOWN_MASK); atlasRobot.mouseRelease(BUTTON1_DOWN_MASK)
+    await("Atlas click did not restore a single-tile brush") { tools.tilePainting.brushPattern()?.tiles?.size == 1 }
+    // All project sets are attached: this disabled action must not open an empty choice dialog.
+    bounds["TilePaletteAddTileset"]?.let(::clickUi)
+    delay(150)
+    check(scene.error == null) { "Unavailable Add Tileset action failed: ${scene.error}" }
+    println("TILE_PALETTE_ATLAS_SMOKE_PASS")
+
     // Paint three cells in one row with the Robot.
     val view = checkNotNull(canvas())
     val robot = Robot()
@@ -124,7 +172,7 @@ internal suspend fun runFreshTilemapSmoke(
     repeat(20) {
         val camera = checkNotNull(view.previewCamera())
         val center = camera.world(Vec2(view.width / 2.0, view.height / 2.0))
-        if (camera.screen(center + Vec2(24.0, 0.0)).x < view.width - 1.0) return@repeat
+        if (camera.screen(center + Vec2(40.0, 0.0)).x < view.width - 1.0) return@repeat
         val before = camera.size
         view.zoomEntity(1.5f)
         await("Viewport did not zoom out") { view.previewCamera()?.size?.let { it != before } == true }
@@ -160,6 +208,28 @@ internal suspend fun runFreshTilemapSmoke(
     await("Brush did not paint three cells: ${scene.tileLayer(layer)?.cells?.keys}") {
         !scene.gestureActive && scene.tileLayer(layer)?.cells?.size == 3
     }
+    // Attach another v2 tileset with the same tile UUIDs, then paint it on the same layer.
+    val alternate = "Textures/Alternate.tileset.json"
+    withContext(Dispatchers.IO) {
+        sle.editor.project.assets.ProjectAssetOperations(opened).createFile(alternate,
+            Files.readAllBytes(opened.assets.resolve(tilesetPath)))
+    }
+    browser()?.refresh()
+    await("Second tileset was not indexed") { browser()?.snapshot?.idsByPath?.containsKey(alternate) == true }
+    val alternateId = browser()!!.snapshot!!.idsByPath.getValue(alternate)
+    scene.addMapTileset("project-asset://$alternateId")
+    tools.tilePainting.newLayerTileset = alternate
+    await("Map palette did not include both qualified tilesets") { tools.tilePainting.palette?.tiles?.size == 4 }
+    await("Second atlas canvas unavailable") { bounds["TilePaletteAtlas"]?.let { it.width > 1 && it.height > 1 && it.top > 0 } == true }
+    delay(250)
+    atlasCursor(.25); atlasRobot.mousePress(BUTTON1_DOWN_MASK); atlasRobot.mouseRelease(BUTTON1_DOWN_MASK)
+    await("Second tileset brush lost its qualified identity") {
+        tools.tilePainting.brushPattern()?.tiles?.values?.singleOrNull()?.startsWith("1:") == true
+    }
+    cursor(start + Vec2(24.0, 0.0)); robot.mousePress(BUTTON1_DOWN_MASK); robot.mouseRelease(BUTTON1_DOWN_MASK)
+    await("Second tileset did not paint on the same layer") { !scene.gestureActive && scene.tileLayer(layer)?.cells?.size == 4 }
+    check(scene.tileLayer(layer)!!.cells.values.any { it.startsWith("0:") } && scene.tileLayer(layer)!!.cells.values.any { it.startsWith("1:") })
+    println("TILE_PALETTE_MIXED_TILESETS_SMOKE_PASS")
     val painted = checkNotNull(scene.tileLayer(layer)).cells
 
     // Save, reopen, and let the strict native loader read the written tileset and scene.
@@ -188,11 +258,12 @@ internal suspend fun runFreshTilemapSmoke(
     check(scene.document().tileLayers.isNullOrEmpty())
     // Exercise explicit legacy conversion through the real menu, including undo and persistence.
     val sourceMap = TilemapDocument.parse(Files.readString(mapAsset))
+    val legacyExpected = before.filterValues { it.startsWith("0:") }
     val legacyLayers = JsonArray(sourceMap.projectedLayers("map", Vec2(16.0, 24.0)).map { element ->
         val json = element.jsonObject
         JsonObject(json + mapOf(
             "tileset" to JsonPrimitive(sourceMap.tilesets.getValue(0)),
-            "cells" to JsonArray(json.getValue("cells").jsonArray.map { cell ->
+            "cells" to JsonArray(json.getValue("cells").jsonArray.filter { it.jsonObject.getValue("tile").jsonPrimitive.content.startsWith("0:") }.map { cell ->
                 JsonObject(cell.jsonObject + ("tile" to JsonPrimitive(cell.jsonObject.getValue("tile").jsonPrimitive.content.substringAfter(':'))))
             }),
         ))
@@ -209,7 +280,7 @@ internal suspend fun runFreshTilemapSmoke(
     checkNotNull(tileLayers()?.convertLegacy).invoke()
     await("Conversion did not create a map placement") { scene.activeTilemap()?.path == convertedPath && canvas()?.authoringReady() == true }
     check(scene.document().tileLayers.isNullOrEmpty())
-    check(scene.tileLayer(layer)?.cells == before)
+    check(scene.tileLayer(layer)?.cells == legacyExpected)
     check(scene.tileLayer(layer)?.grid(checkNotNull(tools.tilePainting.palette))?.origin == Vec2(16.0, 24.0))
     scene.undo()
     check(scene.document().tileLayers == legacyLayers && scene.entities.none { "Tilemap" in it.document.components })
@@ -221,7 +292,12 @@ internal suspend fun runFreshTilemapSmoke(
     }
     scene.savedProject(converted, convertedSource)
     scene.openProject(documents.open(legacyPath))
-    await("Converted scene did not survive reopen") { scene.tileLayer(layer)?.cells == before && canvas()?.authoringReady() == true }
+    await("Converted scene did not survive reopen") { scene.tileLayer(layer)?.cells == legacyExpected && canvas()?.authoringReady() == true }
+    val beforeHosting = scene.serialize()
+    val brushBeforeHosting = tools.tilePainting.brushPattern()
+    paletteHostingCheck()
+    check(scene.serialize() == beforeHosting && tools.tilePainting.brushPattern() == brushBeforeHosting) { "Palette hosting changed the map or brush" }
+    println("TILE_PALETTE_HOSTING_SMOKE_PASS")
     println("TILEMAP_CONVERSION_SMOKE_PASS")
     println("TILEMAP_PLACEMENT_SMOKE_PASS")
     println("FRESH_TILEMAP_SMOKE_PASS")

@@ -170,6 +170,30 @@ try {
         draw();
         check(pixel(20, 20) == green, "Moving a native map did not move its rendered layers together");
 
+        int phase4Failures = 0;
+        auto verifyPhase4 = [&](bool passed, const char* message) {
+            if (!passed) { ++phase4Failures; std::cerr << message << '\n'; }
+        };
+        auto& placement = editor.getScene().getTilemapPlacements().front();
+        placement.streaming = {true, 0, 0}; placement.residentChunks.clear(); placement.streamingInitialized = false;
+        const auto sceneFirst = editor.drawSceneView(64, 64, false, true);
+        check(sceneFirst.ok(), sceneFirst.error());
+        verifyPhase4(placement.residentChunks.contains({0, 0}), "Scene view initialized new map residency from the editor camera");
+        placement.streaming.aroundFocus = false;
+
+        // Cancel a large local coordinate before adding the half-cell offset.
+        auto redCell = placement.layers.front().chunks.begin()->second.cells.front();
+        redCell.lowerLeft = {134217728.0f, 0}; redCell.size = {8, 8};
+        sle::entity::TileLayer extreme; extreme.id = "extreme";
+        auto& extremeChunk = extreme.chunks[{0, 0}];
+        extremeChunk.cells = {redCell}; extremeChunk.lowerLeft = redCell.lowerLeft;
+        extremeChunk.upperRight = redCell.lowerLeft + redCell.size;
+        placement.layers = {std::move(extreme)};
+        editor.getScene().getRegistry().getComponent<sle::components::TransformComponent>(mapEntity)->setPosition({-134217728.0f, 16});
+        draw();
+        verifyPhase4(pixel(6, 20) == red, "Large local coordinates shifted the translated cached tile center");
+        check(phase4Failures == 0, "Phase 4 viewport regressions");
+
         source["tileLayers"][1]["cells"][0]["tile"] = "ffffffff-ffff-ffff-ffff-ffffffffffff";
         const auto missing = editor.startScenePlay(source);
         check(missing.ok(), missing.error());

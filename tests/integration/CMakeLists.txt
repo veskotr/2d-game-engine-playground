@@ -668,3 +668,19 @@ sle_add_integration_test(
     LINK_LIBS sle::engine
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+sle_add_integration_test(
+    integration_tilemap_streaming_path
+    systems/integration_tilemap_streaming_path.cpp
+    systems
+    LINK_LIBS sle::engine sle::physics
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+
+sle_add_integration_test(
+    integration_tilemap_geometry_cache_path
+    systems/integration_tilemap_geometry_cache_path.cpp
+    systems
+    LINK_LIBS sle::engine sle::physics
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

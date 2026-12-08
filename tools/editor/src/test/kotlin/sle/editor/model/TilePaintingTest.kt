@@ -11,6 +11,18 @@ class TilePaintingTest {
         listOf(TileSwatch("00000005-1111-4111-8111-111111111111", "Red")))
     private val tile = set.tiles.single().id
 
+    @Test fun atlasBrushPreservesRectangleAndRejectsStaleMapIdentity() {
+        val state = TilePaintingState {}
+        state.configure("layer", set)
+        val pattern = TilePattern(set.reference, mapOf(TileCell(0, 1) to tile, TileCell(2, 0) to tile), 3, 2)
+        state.selectPattern(pattern)
+        assertEquals(pattern, state.brushPattern())
+        assertNull(state.clipboard)
+        state.configure("other-layer", set.copy(reference = "other-map"))
+        assertFailsWith<IllegalArgumentException> { state.selectPattern(pattern) }
+        assertEquals(1L, state.brushPattern()!!.width)
+    }
+
     @Test fun cellConversionUsesOriginScaleAndFloorAtBothZoomLevels() {
         val grid = TileGrid(Vec2(16.0, 8.0), Vec2(4.0, 2.0))
         for (zoom in listOf(1.0, 2.0)) {

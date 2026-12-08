@@ -240,7 +240,7 @@ private fun TilesetGrid.cell(region: SpriteRegion, width: Int, height: Int): Pai
     return dx / stepX to dy / stepY
 }
 
-private fun inferLegacyGrid(document: TilesetDocument): TilesetGrid {
+internal fun inferLegacyGrid(document: TilesetDocument): TilesetGrid {
     val regions = document.regions.values
     fun axis(offsets: List<Int>, cellSize: Int): Triple<Int, Int, Int> {
         val margin = offsets.minOrNull() ?: 0

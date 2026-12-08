@@ -61,6 +61,18 @@ internal class TilePaintingState(private val cancel: () -> Unit) {
         stampTiles = if (id in stampTiles) stampTiles - id else stampTiles + id
     }
 
+    fun selectPattern(pattern: TilePattern) {
+        val target = requireNotNull(palette) { "Choose a tileset" }
+        require(pattern.tileset == target.reference && pattern.tiles.isNotEmpty()) { "Stamp uses a different palette" }
+        require(pattern.width in 1..tileEditLimit && pattern.height in 1..(tileEditLimit / pattern.width)) { "Stamp exceeds 65,536 cells" }
+        val ids = target.tiles.mapTo(hashSetOf()) { it.id }
+        require(pattern.tiles.all { (cell, id) -> cell.x >= 0 && cell.y >= 0 && cell.x < pattern.width && cell.y < pattern.height && id in ids }) {
+            "Stamp contains an invalid cell or missing tile"
+        }
+        cancel(); stampTiles = emptyList(); copiedStamp = pattern.copy(tiles = pattern.tiles.toMap())
+        tile = pattern.tiles.values.first(); mode = TilePaintMode.Brush
+    }
+
     fun useCopiedStamp() {
         val source = clipboard ?: return
         val target = palette ?: return

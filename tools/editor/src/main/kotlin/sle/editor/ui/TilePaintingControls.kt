@@ -34,6 +34,7 @@ internal data class TilePaletteOption(
     val path: String, val palette: TilePalette?, val error: String? = null,
     val atlas: String? = null, val regions: Map<String, SpriteRegion> = emptyMap(),
     val tileAtlases: Map<String, String> = emptyMap(),
+    val grid: TilesetGrid? = null,
 )
 
 private fun readStamp(project: OpenedProject, path: String, region: SpriteRegion): TileStampImage? = runCatching {
@@ -67,7 +68,8 @@ private fun readTilePalettes(project: OpenedProject, snapshot: AssetSnapshot): L
                 val tileset = parseTileset(Files.readString(file), "project-asset://$id", snapshot.pathsById::get) {
                     snapshot.spriteRegions[it].orEmpty()
                 }
-                TilePaletteOption(entry.path, tileset.palette, atlas = tileset.atlas, regions = tileset.regions)
+                TilePaletteOption(entry.path, tileset.palette, atlas = tileset.atlas, regions = tileset.regions,
+                    grid = tileset.grid ?: sle.editor.project.assets.inferLegacyGrid(tileset))
             }.getOrElse { TilePaletteOption(entry.path, null, it.message ?: "Could not read tileset") }
         }
 
@@ -152,7 +154,8 @@ private fun TilesetErrors(options: List<TilePaletteOption>) {
 
 @Composable
 internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedProject, snapshot: AssetSnapshot?,
-    options: List<TilePaletteOption>?, tools: ViewportToolState, activate: () -> Unit, newTileset: () -> Unit = {}) {
+    options: List<TilePaletteOption>?, tools: ViewportToolState, activate: () -> Unit, newTileset: () -> Unit = {},
+    measured: (String) -> Modifier = { Modifier }) {
     val painting = tools.tilePainting
     val palettes = options.orEmpty().mapNotNull { option -> option.palette?.let { option.path to it } }.toMap()
     val layers = scene.tileLayerDocuments().sortedByDescending { it.drawOrder }
@@ -167,6 +170,10 @@ internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedPro
     if (palettes.isEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(metrics.panelPadding),
             verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
+            scene.activeTilemap()?.let { map ->
+                EditorLabel(map.document.name)
+                TilemapStreamingControls(scene, map, measured)
+            }
             EditorLabel("No tilesets yet", style = LocalEditorTypography.current.heading)
             EditorLabel("A tileset cuts a texture into a grid of tiles. Make one from a spritesheet, then add a tile layer and paint.",
                 color = LocalEditorColors.current.textSecondary)
@@ -187,32 +194,61 @@ internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedPro
                     }
                 }, style = EditorButtonStyle.Ghost)
             }
+            TilemapStreamingControls(scene, map, measured)
         }
-        val selected = painting.newLayerTileset?.takeIf(palettes::containsKey) ?: palettes.keys.first()
-        EditorFormRow("Tileset", help = "Tileset for new layers") {
-            EditorSelect("Tileset", selected, palettes.keys.toList(), { painting.newLayerTileset = it },
-                Modifier.weight(1f), showLabel = false)
+        val mapDraft = scene.activeTilemap()
+        val attached = mapDraft?.document?.tilesets?.values?.toSet()
+        val offered = if (attached == null) palettes else palettes.filterValues { it.reference in attached }
+        val selected = painting.newLayerTileset?.takeIf(offered::containsKey) ?: offered.keys.firstOrNull()
+        EditorFormRow("Tileset", help = "Tileset to pick from and use for new layers") {
+            EditorSelect("Tileset", selected ?: "Add a tileset", offered.keys.toList(), { painting.newLayerTileset = it },
+                Modifier.weight(1f), enabled = offered.isNotEmpty(), showLabel = false)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
             if (scene.activeTilemap() != null) EditorButton("Add Tileset", {
-                runCatching { scene.addMapTileset(palettes.getValue(selected).reference) }.onFailure { scene.error = it.message }
-            }, style = EditorButtonStyle.Ghost)
+                val available = palettes.filterValues { it.reference !in attached.orEmpty() }
+                sle.editor.ui.dialog.EditorPrompts.select("Add Tileset", "Project tileset", available.keys.toList(), confirm = "Add")?.let { path ->
+                    if (scene.activeTilemap() === mapDraft) runCatching { scene.addMapTileset(available.getValue(path).reference); painting.newLayerTileset = path }.onFailure { scene.error = it.message }
+                }
+            }, style = EditorButtonStyle.Ghost,
+                enabled = palettes.values.any { it.reference !in attached.orEmpty() },
+                modifier = measured("TilePaletteAddTileset"))
             EditorButton("Add Tile Layer", {
-                runCatching { scene.addTileLayer(palettes.getValue(selected).reference) }
+                runCatching { scene.addTileLayer(palettes.getValue(requireNotNull(selected)).reference) }
                     .onSuccess { activate(); scene.activeTileLayer = it; painting.selectMode(TilePaintMode.Brush) }
                     .onFailure { scene.error = it.message }
-            }, primary = layers.isEmpty())
+            }, primary = layers.isEmpty(), enabled = selected != null)
             EditorButton("New Tileset…", newTileset, style = EditorButtonStyle.Ghost, help = "Slice a texture into a tileset")
+        }
+        if (mapDraft != null && selected != null && palette != null) {
+            val source = options.firstOrNull { it.path == selected }
+            val key = mapDraft.document.tilesets.entries.firstOrNull { it.value == source?.palette?.reference }?.key
+            val sceneKey = scene.key
+            val placementKey = scene.selectedKey
+            if (source != null && key != null) TileAtlasPicker(project, source, snapshot?.thumbnailRevision,
+                palette.reference, key, painting.brushPattern(), choose = { pattern ->
+                    if (scene.key == sceneKey && scene.selectedKey == placementKey && scene.activeTilemap() === mapDraft) {
+                        runCatching { painting.selectPattern(pattern); activate() }.onFailure { scene.error = it.message }
+                    }
+                }, failure = { scene.error = it }, measured = measured("TilePaletteAtlas"))
         }
         if (layers.isEmpty()) EditorLabel("Add a tile layer to start painting.", color = LocalEditorColors.current.textSecondary)
         val layerChoices = layers.associateBy { "${it.name} (${it.drawOrder})" }
-        EditorFormRow("Layer", help = "The layer you paint on") {
+        if (mapDraft != null) {
+            EditorSectionHeader("Layers")
+            for (item in layers) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                EditorButton(item.name, { scene.activeTileLayer = item.id }, modifier = Modifier.weight(1f), primary = item.id == layer?.id)
+                EditorCheckBox("Visible", item.visible, { scene.setTileLayerVisible(item.id, it) })
+                EditorCheckBox("Lock", item.locked, { scene.setTileLayerLocked(item.id, it) })
+                EditorCheckBox("Collision", item.collisionEnabled, { scene.setTileLayerCollision(item.id, it) })
+            }
+        } else EditorFormRow("Layer", help = "The layer you paint on") {
             EditorSelect("Layer", layerChoices.entries.firstOrNull { it.value.id == layer?.id }?.key ?: "No layers",
                 layerChoices.keys.toList(), { scene.activeTileLayer = layerChoices[it]?.id }, Modifier.weight(1f),
                 enabled = layers.isNotEmpty(), showLabel = false)
         }
         if (layer != null) {
-            EditorCheckBox("Lock layer", layer.locked, { locked ->
+            if (mapDraft == null) EditorCheckBox("Lock layer", layer.locked, { locked ->
                 runCatching { scene.setTileLayerLocked(layer.id, locked) }
                     .onFailure { scene.error = it.message }
             })
@@ -228,8 +264,8 @@ internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedPro
                 EditorButton("Move Down", { scene.reorderTileLayer(layer.id, -1) },
                     enabled = layer != layers.last(), help = "Draw this layer behind the previous layer")
             }
-            EditorCheckBox("Visible", layer.visible, { scene.setTileLayerVisible(layer.id, it) })
-            EditorCheckBox("Collision", layer.collisionEnabled, { scene.setTileLayerCollision(layer.id, it) })
+            if (mapDraft == null) EditorCheckBox("Visible", layer.visible, { scene.setTileLayerVisible(layer.id, it) })
+            if (mapDraft == null) EditorCheckBox("Collision", layer.collisionEnabled, { scene.setTileLayerCollision(layer.id, it) })
             if (palette == null && options != null) EditorLabel("Tileset unavailable · ${layer.tileset}")
         }
         for ((index, modes) in TilePaintMode.entries.chunked(3).withIndex()) {
@@ -241,12 +277,13 @@ internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedPro
             }
         }
         var query by remember(scene, palette?.reference) { mutableStateOf(TextFieldValue()) }
-        EditorTextField(query, { query = it }, "Search tiles", enabled = palette != null)
+        if (mapDraft == null) EditorTextField(query, { query = it }, "Search tiles", enabled = palette != null)
         val allTiles = palette?.tiles.orEmpty()
         val repeatedNames = allTiles.groupingBy { it.name }.eachCount()
         val tiles = allTiles.filter { it.name.contains(query.text.trim(), ignoreCase = true) }
             .associateBy { if (repeatedNames[it.name] == 1) it.name else "${it.name} · ${it.id}" }
         if (layer != null && palette != null) {
+            if (mapDraft == null) {
             var buildingStamp by remember(palette.reference) { mutableStateOf(false) }
             EditorCheckBox("Build Stamp", buildingStamp, { buildingStamp = it },
                 help = "Click tiles in left-to-right stamp order")
@@ -278,6 +315,7 @@ internal fun TilePaintingControls(scene: SceneWorkspaceState, project: OpenedPro
                             enabled = !buildingStamp || tile.id in painting.stampTiles || painting.stampTiles.size < 8)
                     }
                 }
+            }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
                 EditorButton("Use Copied Stamp", {

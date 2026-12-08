@@ -49,8 +49,12 @@
         <h3 id="tile-palette">Tile Palette</h3>
         <p>Choose <strong>Create → Tilemap → New Tilemap…</strong> and save the map beneath Assets. The same entry is in the Scene view and Hierarchy context menus. The editor creates a placing entity, selects the Tiles tool and opens the Tile Palette beside Details. Use <strong>Place Existing Tilemap…</strong> to reuse a map in this or another scene. Every placement edits the same shared asset. Choose a tile in the palette; its layer, paint mode and clipboard controls work in map-local coordinates.</p>
         <figure>
+          <img src="images/tile-palette-atlas.png" alt="Native Tile Palette beside the Scene view shows its map tileset selector, zoomable red and green atlas, layer list, and Streaming button.">
+          <figcaption>The native-map palette keeps tileset selection, rectangular atlas stamps, layer flags and streaming settings together.</figcaption>
+        </figure>
+        <figure>
           <img src="images/tiles-and-collision.png" alt="The Tile Palette below Scene shows Room.tileset.json, the current layer, paint modes, and four tile thumbnails.">
-          <figcaption>Tilemap Room’s Tile Palette shows the layer controls and choices for Solid, Slope, Perforated, and Decoration.</figcaption>
+          <figcaption>Legacy inline layers in Tilemap Room retain thumbnail choices for Solid, Slope, Perforated, and Decoration.</figcaption>
         </figure>
 
         <h3 id="tiles-tool">Tiles Tool</h3>
@@ -75,15 +79,18 @@
         <h3 id="paste-tiles">Paste Tiles</h3>
         <p>With a copied pattern and a compatible, visible, unlocked layer, click Paste in the palette or use <kbd>Ctrl+V</kbd> in Scene. Point at the destination cell before pasting. If the cursor has no cell, paste uses the active selection’s minimum cell.</p>
         <h3 id="search-tiles">Search tiles</h3>
-        <p>Enter part of a tile name in the Tile Palette to narrow the tiles shown for the current layer.</p>
+        <p>Legacy inline layers offer thumbnail name search. Native maps use a tileset selector and zoomable atlas; Add Tileset attaches another project set to that map and becomes disabled when every available set is attached.</p>
         <h3 id="build-stamp">Build Stamp</h3>
-        <p>Enable Build Stamp and click up to eight palette tiles in left-to-right order. Brush paints the resulting row as a pattern.</p>
+        <p>For a native map, choose one of its attached tilesets and drag a rectangle on the atlas. Brush paints that two-dimensional stamp, preserving empty grid slots and the atlas layout. Click a single tile to return to a one-cell brush. Off-grid tiles remain clickable; when tiles share an atlas region, choose the intended tile from the dialog. A rectangular stamp containing incompatible regions asks you to select a single tile or reslice. Legacy inline layers keep Build Stamp: enable it and click up to eight thumbnails in left-to-right order.</p>
         <h3 id="use-copied-stamp">Use Copied Stamp</h3>
         <p>Copy a selection with painted cells and click Use Copied Stamp on a layer using the same tileset. Brush paints the copied pattern.</p>
         <h3 id="clear-selection">Clear Selection</h3>
         <p>Click Clear Selection in the palette to dismiss the active layer’s cell selection.</p>
+        <h3 id="tile-streaming">Map streaming</h3>
+        <p>Select the map and open Streaming… in the palette, even before adding a tileset. Choose Always loaded or Around focus, set Cells per chunk, Load radius and Unload radius, then Apply Streaming. Radii are measured in chunks around the game camera center, relative to each placement. The unload radius must be at least the load radius; the larger retention window prevents rapid load/unload changes at a boundary. These shared asset edits participate in Undo/Redo and scene Save.</p>
+        <p>Always loaded retains all terrain collision, including off-screen chunks. Around focus loads the inner window and retains existing chunks through the unload window; render geometry and terrain bodies use the same residency. Moving or parenting a map moves its window in world space. Stopped Scene editing shows all cells; opening Scene and Game together does not change the game focus or rebuild unchanged geometry in the other view. Source cells and atlas textures stay in memory; derived chunk geometry and bodies are evicted and rebuilt on stream-in.</p>
         <h3 id="tile-save-and-export">Save, reopen, and export a tile scene</h3>
-        <p>Undo and redo a stroke, save the scene and reopen it to check the cells and layers. Scene Save also saves dirty referenced map assets, checking for external changes first. The Map row’s Reload button explicitly discards the draft and reads the saved asset; map reload participates in Undo. For old inline layers, choose Create → Tilemap → Convert Legacy Tile Layers…. Conversion preserves aligned layouts on one grid and explains incompatible grids or offsets without changing the scene. Set the startup scene and frame the terrain with its gameplay camera. Use Play to test it, then <a href="run-and-export.html#export-game">export the project</a>. Move the entire delivery folder and launch it from a different working directory.</p>
+        <p>Undo and redo a stroke, save the scene and reopen it to check the cells and layers. Scene Save also saves pending dirty map assets, including maps whose last placement was removed, checking for external changes first. The Map row’s Reload button explicitly discards the draft and reads the saved asset; map reload participates in Undo. For old inline layers, choose Create → Tilemap → Convert Legacy Tile Layers…. Conversion preserves aligned layouts on one grid and explains incompatible grids or offsets without changing the scene. Set the startup scene and frame the terrain with its gameplay camera. Use Play to test it, then <a href="run-and-export.html#export-game">export the project</a>. Move the entire delivery folder and launch it from a different working directory.</p>
         <h2>Collision authoring and runtime</h2>
         <h3 id="tile-collision">Tile collision</h3>
         <p>In the tileset’s asset details, choose Tile Collision… to open the Tileset Editor. Select the tiles in the atlas. The collision controls stage shapes for the selection, and the preview shows the active tile’s shape.</p>

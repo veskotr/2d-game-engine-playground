@@ -256,3 +256,7 @@ validation details.
 
 | New Tilemap / Place Existing / Convert Legacy Tile Layers | Create menu and Scene/Hierarchy context menus | Editable project scene | [tilemaps.html#tile-palette](../guide/tilemaps.html#tile-palette) | [EditorContextMenu.kt](../../tools/editor/src/main/kotlin/sle/editor/ui/EditorContextMenu.kt) | Windows fresh-project/conversion smoke (2026-12-07) |
 | Shared map placement and painting | Tile Palette / Transform | Selected Tilemap entity | [tilemaps.html#tile-layers](../guide/tilemaps.html#tile-layers) | [TilemapDocument.kt](../../tools/editor/src/main/kotlin/sle/editor/model/TilemapDocument.kt) | Focused tests + Windows shared-map export/relocation smoke (2026-12-07) |
+
+| Native palette atlas, layers and shared streaming | Tile Palette | Selected native Tilemap; empty maps can configure streaming | [tilemaps.html#tile-streaming](../guide/tilemaps.html#tile-streaming) | [TileAtlasPicker.kt](../../tools/editor/src/main/kotlin/sle/editor/ui/TileAtlasPicker.kt) | Phase 4 model/native regressions; desktop validation recorded in its plan |
+
+| [tile-palette-atlas.png](../guide/images/tile-palette-atlas.png) | Native map selected in Dark Forest, 400% atlas zoom, one layer, Streaming form collapsed | Tile Palette beside Scene shows the selected set, red/green atlas cells and layer flags | Captured from Windows fresh-map smoke, editor 0.37.0 / engine 0.36.0 |

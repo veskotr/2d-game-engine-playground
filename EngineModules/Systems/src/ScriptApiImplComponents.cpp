@@ -36,8 +36,11 @@ bool ScriptApiImpl::setComponent(Ref ref,const std::string& name,const Json& pat
    const bool loaded = std::any_of(placements.begin(), placements.end(), [&](const auto& placement) {
     return placement.entityId == ref.id && placement.asset == asset;
    });
-   if (!loaded) map = entity::TilemapPlacement{ref.id, asset, detail::loadTilemap(asset,
-    [&](const std::string& reference) { return runtime.resolveTileAsset(reference, false); }, {}, false, true)};
+   if (!loaded) {
+    map = detail::loadTilemap(asset,
+     [&](const std::string& reference) { return runtime.resolveTileAsset(reference, false); }, {}, false, true);
+    map->entityId = ref.id;
+   }
   }
   runtime.prepareComponentMutation(ref.id,name,normalized,false);
   if(!r.hasEntity(e)) throw std::invalid_argument("Entity was destroyed during component teardown");

@@ -106,7 +106,7 @@ nlohmann::json canonicalTilemap(const Json& source)
     return result;
 }
 
-std::vector<entity::TileLayer> loadTilemap(const std::string& asset,
+entity::TilemapPlacement loadTilemap(const std::string& asset,
     const SceneLoader::AssetLookup& resolve, const SceneLoader::TextureFilterLookup& filter,
     bool allowMissing, bool uploadTextures)
 {
@@ -117,9 +117,12 @@ std::vector<entity::TileLayer> loadTilemap(const std::string& asset,
     Json source;
     file >> source;
     const auto map = canonicalTilemap(source);
-    if (map["streaming"]["mode"] != "always")
-        core::Log::warn("Tilemap '{}': focus streaming is not available yet; loading the whole map", asset);
-    std::vector<entity::TileLayer> result;
+    entity::TilemapPlacement result;
+    result.asset = asset;
+    result.streaming = {map["streaming"]["mode"] == "aroundFocus",
+        map["streaming"]["loadRadius"].get<int>(), map["streaming"]["unloadRadius"].get<int>()};
+    result.streamChunkSize = (glm::vec2(map["grid"]["cellWidth"].get<float>(), map["grid"]["cellHeight"].get<float>()) /
+        map["grid"]["pixelsPerUnit"].get<float>()) * map["streaming"]["chunkCells"].get<float>();
     auto layers = map["layers"];
     const bool validateOnly = layers.empty();
     // Even an empty map owns its declared dependencies. Stage them before replacing a live map.
@@ -138,7 +141,7 @@ std::vector<entity::TileLayer> loadTilemap(const std::string& asset,
             auto& output = resolved.front();
             // Private runtime partitions preserve tileset-qualified tile identities.
             output.id += ":" + std::to_string(set["key"].get<int>());
-            if (!validateOnly) result.push_back(std::move(output));
+            if (!validateOnly) result.layers.push_back(std::move(output));
         }
     }
     return result;

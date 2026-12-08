@@ -9,6 +9,7 @@
 #include <thread>
 #include <sle/engine/Context.hpp>
 #include <sle/engine/CameraSystem.hpp>
+#include <sle/engine/TilemapStreamingSystem.hpp>
 #include <sle/scene/components/Transform.hpp>
 #include <sle/scene/ChunkActivity.hpp>
 #include <sle/engine/EntityAuthoring.hpp>
@@ -293,6 +294,9 @@ namespace sle
         Context gameCtx{scene, scene.getRegistry(), scene.getEventBus(), globalBus_, renderer, camera, physicsWorld.get(), 0.0f};
         transformSystem.update(gameCtx);
         componentCameraActive=CameraSystem::update(scene.getRegistry(),camera);
+        // Paused console edits can publish a new map before physics runs. Initialize it
+        // from the game camera even when the editor's Scene view is drawn first.
+        TilemapStreamingSystem::update(scene, tilemapFocus(camera), true);
         const bool editorView=entityPreview || sceneViewOverride;
         if (editorView && fitPreview) {
             EntityPreviewSystem::frameCamera(scene, editorCamera, static_cast<float>(framebufferWidth)/framebufferHeight);
@@ -300,12 +304,12 @@ namespace sle
         }
         auto& displayCamera=editorView ? editorCamera : camera;
         if (embeddedPaused && renderSystem.isPhysicsDebugEnabled())
-            tileCollisionSystem->update(scene, entityPreview ? displayCamera : camera);
+            tileCollisionSystem->update(scene, entityPreview ? displayCamera : camera, !entityPreview);
         renderer.setCamera(&displayCamera);
         configureRenderViewport();
         Context ctx{scene, scene.getRegistry(), scene.getEventBus(), globalBus_, renderer, displayCamera, physicsWorld.get(), 0.0f};
         renderer.beginFrame();
-        renderSystem.update(ctx);
+        renderSystem.update(ctx, !entityPreview);
         if (editorView) EntityPreviewSystem::submitOverlay(scene,renderer,editorCamera,editorGrid);
         sle::ui::UIFrameContext uiCtx{scene, scene.getRegistry(), scene.getEventBus(), globalBus_, renderer, displayCamera, scriptEngine, 0.0f};
         uiSystem.renderSnapshot(uiCtx);

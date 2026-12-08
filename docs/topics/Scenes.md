@@ -33,10 +33,17 @@ unsigned range. Collision bodies follow translation without replacing unchanged
 fixtures. Repeated placements have independent collision identities.
 
 `streaming` stores `mode`, `chunkCells`, `loadRadius`, and `unloadRadius`.
-Phase 3 uses `always`: all native-map collision remains active outside the camera
-view. `aroundFocus` is retained but currently warns and loads the whole map;
-focus streaming and caching are phase 4. The configured positive `chunkCells`
-is used for runtime partitioning, including negative grid coordinates.
+`always` retains all native-map collision outside the camera view. `aroundFocus`
+loads chunks within `loadRadius` of the game camera center in map-local coordinates,
+and retains them through `unloadRadius` to prevent boundary flicker. Each placement
+has its own residency, including parented/moving maps and negative coordinates.
+The configured positive `chunkCells` drives both rendering and terrain partitions.
+
+The palette's Streaming form edits these shared settings with scene Undo/Redo.
+Stopped authoring shows the full map; Scene and Game cameras keep separate warm
+render caches and Game uses the physics residency. Authored cells and atlas assets
+stay resident; stream-out releases derived geometry and terrain bodies, and
+stream-in rebuilds them. The file format remains version 1.
 
 Create → Tilemap offers New Tilemap, Place Existing Tilemap, and explicit
 conversion of legacy inline layers. Selecting a placement exposes its shared

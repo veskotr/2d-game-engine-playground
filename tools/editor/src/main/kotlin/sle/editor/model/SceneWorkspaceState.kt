@@ -229,6 +229,14 @@ internal class SceneWorkspaceState(private val catalog: Map<String,ComponentDefi
         recordMapChange(map, before, map.document, "Reload Tilemap")
     }
 
+    fun setTilemapStreaming(mode: String, chunkCells: Int, loadRadius: Int, unloadRadius: Int) {
+        val map = requireNotNull(activeTilemap()) { "Select a tilemap placement" }
+        val before = map.document
+        val after = before.withStreaming(mode, chunkCells, loadRadius, unloadRadius)
+        cancelTileGesture?.invoke()
+        recordMapChange(map, before, after, "Change Map Streaming")
+    }
+
     fun addMapTileset(reference: String) {
         val map = activeTilemap() ?: return
         val before = map.document

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,6 +59,13 @@ struct TileLayer
     std::map<std::string, TileCollision> collisionByTile;
 };
 
+struct TilemapStreaming
+{
+    bool aroundFocus = false;
+    int loadRadius = 2;
+    int unloadRadius = 3;
+};
+
 // Resolved data; authored components contain no runtime resources.
 struct TilemapPlacement
 {
@@ -65,6 +73,10 @@ struct TilemapPlacement
     std::string asset;
     std::vector<TileLayer> layers;
     bool warnedTransform = false;
+    TilemapStreaming streaming;
+    glm::vec2 streamChunkSize{512};
+    std::set<TileCoordinate> residentChunks;
+    bool streamingInitialized = false;
 };
 
 } // namespace sle::entity

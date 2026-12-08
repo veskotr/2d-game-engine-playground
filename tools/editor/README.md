@@ -866,7 +866,17 @@ native transitions still require manual checks.
 Use **Create → Tilemap → New Tilemap…** to save a `.tilemap.json` beneath Assets,
 or **Place Existing Tilemap…** to reuse one. The hierarchy contains the placing
 entity. Its Transform moves all layers together; layers have no independent origin.
-Selecting it opens the palette. **Add Tileset** permits mixed tilesets on one layer.
+Selecting it opens the palette. Its tileset selector lists only sets attached to
+that map; **Add Tileset** attaches another project set and is disabled when all
+valid sets are attached. Click the atlas to select a tile, or drag a rectangle for
+a two-dimensional stamp with gaps preserved. Atlas rows are converted to upward
+map Y. Off-grid tiles remain individually selectable; aliased regions offer a
+choice, and incompatible rectangular stamps explain that reslicing is needed.
+The layer list selects the active layer and toggles visibility, locking and collision.
+**Streaming…** opens shared mode, cells-per-chunk and load/unload-radius settings,
+including on maps with no tilesets. **Apply Streaming** records one undoable edit.
+`always` retains all terrain; `aroundFocus` streams derived chunk geometry/bodies
+around the game camera, with hysteresis. Authored cells and atlases remain resident.
 Painting and scene transforms share Undo/Redo; saving the scene saves dirty maps,
 including maps whose last placement was removed. Pending maps stay in the current
 workspace across scene switches. New Scene, reopening the current scene, and

@@ -1,6 +1,9 @@
 #include "PhysicsGeometry.hpp"
 #include "CameraViewBounds.hpp"
 #include "TilemapPlacement.hpp"
+#include "TileGeometrySignature.hpp"
+#include <set>
+#include <sle/engine/TilemapStreamingSystem.hpp>
 #include <sle/engine/RenderSystem.hpp>
 #include <sle/scene/ChunkActivity.hpp>
 #include <sle/physics/PhysicsWorld.hpp>
@@ -116,33 +119,59 @@ void submitCircleOutline(
 
 } // anonymous namespace
 
-void RenderSystem::update(Context& ctx)
+void RenderSystem::update(Context& ctx, bool applyStreaming)
 {
+    if (applyStreaming) TilemapStreamingSystem::update(ctx.scene, tilemapFocus(ctx.camera), true);
     const auto view = viewBounds(ctx.camera);
+    auto& tileChunks = tileChunks_[applyStreaming ? 1 : 0];
+    auto& otherViewChunks = tileChunks_[applyStreaming ? 0 : 1];
+    std::set<TileKey> activeTileChunks, existingTileChunks;
     detail::visitTileLayers(ctx.scene, [&](const auto& placed) {
         const auto& layer = *placed.layer;
-        if (!layer.visible || !placed.rendering) return;
         for (const auto& [coordinate, chunk] : layer.chunks) {
+            const TileKey key{placed.identity, coordinate};
+            existingTileChunks.insert(key);
+            if (!layer.visible || !placed.rendering || !placed.resident(coordinate)) continue;
+            activeTileChunks.insert(key);
             if (!view.intersects(chunk.lowerLeft + placed.translation, chunk.upperRight + placed.translation)) continue;
-            for (const auto& cell : chunk.cells) {
-                if (!view.intersects(cell.lowerLeft + placed.translation, cell.lowerLeft + placed.translation + cell.size)) continue;
-                const auto texture = cell.missing ? missingTileTextureID :
-                    (cell.region.texture ? cell.region.texture->getID() : 0);
-                if (!texture) continue;
-                renderer::QuadCommand cmd;
-                components::WorldTransformComponent world;
-                world.position = placed.translation + cell.lowerLeft + cell.size * 0.5f;
-                world.scale = cell.size;
-                cmd.modelMatrix = buildModelMatrix(world);
-                cmd.color = glm::vec4(1);
-                cmd.uvRect = cell.region.uv;
-                cmd.texture_id = texture;
-                cmd.shader_id = defaultShaderID;
-                cmd.layer = placed.drawOrder;
-                ctx.renderer.submit(cmd);
+            const auto signature = detail::tileRenderSignature(chunk, missingTileTextureID);
+            auto [entry, inserted] = tileChunks.try_emplace(key);
+            auto& cached = entry->second;
+            if (inserted || cached.signature != signature) {
+                ++geometryBuilds_;
+                cached.signature = signature;
+                cached.quads.clear(); cached.quads.reserve(chunk.cells.size());
+                for (const auto& cell : chunk.cells) {
+                    const auto texture = cell.missing ? missingTileTextureID :
+                        (cell.region.texture ? cell.region.texture->getID() : 0);
+                    if (!texture) continue;
+                    renderer::QuadCommand command;
+                    components::WorldTransformComponent world;
+                    world.position = cell.lowerLeft + cell.size * 0.5f;
+                    world.scale = cell.size;
+                    command.modelMatrix = buildModelMatrix(world);
+                    command.color = glm::vec4(1);
+                    command.uvRect = cell.region.uv;
+                    command.texture_id = texture;
+                    cached.quads.push_back({command, cell.lowerLeft, cell.size});
+                }
+            }
+            for (const auto& quad : cached.quads) {
+                if (!view.intersects(quad.lowerLeft + placed.translation, quad.lowerLeft + placed.translation + quad.size)) continue;
+                auto command = quad.command;
+                const auto center = (quad.lowerLeft + placed.translation) + quad.size * 0.5f;
+                command.modelMatrix[3].x = center.x;
+                command.modelMatrix[3].y = center.y;
+                command.shader_id = defaultShaderID;
+                command.layer = placed.drawOrder;
+                ctx.renderer.submit(command);
             }
         }
-    });
+    }, applyStreaming);
+    std::erase_if(tileChunks, [&](const auto& entry) { return !activeTileChunks.contains(entry.first); });
+    // One view must not evict the other view's warm geometry, but both release
+    // resources for placements/layers/chunks that disappeared from the scene.
+    std::erase_if(otherViewChunks, [&](const auto& entry) { return !existingTileChunks.contains(entry.first); });
 
     ctx.registry.view<components::WorldTransformComponent, components::SpriteRenderer>(
         [this, &renderer = ctx.renderer, &view, &registry = ctx.registry](entity::Entity entity, components::WorldTransformComponent& world, components::SpriteRenderer& sprite)

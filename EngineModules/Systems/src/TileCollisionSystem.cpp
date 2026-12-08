@@ -2,6 +2,8 @@
 
 #include "CameraViewBounds.hpp"
 #include "TilemapPlacement.hpp"
+#include "TileGeometrySignature.hpp"
+#include <sle/engine/TilemapStreamingSystem.hpp>
 
 #include <sle/physics/PhysicsWorld.hpp>
 
@@ -73,10 +75,11 @@ void TileCollisionSystem::update(std::span<const entity::TileLayer> layers, cons
     updateViews(views, camera);
 }
 
-void TileCollisionSystem::update(entity::Scene& scene, const core::Camera2D& camera)
+void TileCollisionSystem::update(entity::Scene& scene, const core::Camera2D& camera, bool applyStreaming)
 {
+    if (applyStreaming) TilemapStreamingSystem::update(scene, tilemapFocus(camera));
     std::vector<detail::TileLayerView> views;
-    detail::visitTileLayers(scene, [&](auto view) { views.push_back(std::move(view)); });
+    detail::visitTileLayers(scene, [&](auto view) { views.push_back(std::move(view)); }, applyStreaming);
     updateViews(views, camera);
 }
 
@@ -89,14 +92,27 @@ void TileCollisionSystem::updateViews(std::span<const detail::TileLayerView> lay
         if (!placed.collision || !layer.collisionEnabled || layer.collisionByTile.empty()) continue;
         const auto margin = static_cast<float>(layer.chunkCells) * layer.cellSize;
         for (const auto& [coordinate, chunk] : layer.chunks) {
+            if (!placed.resident(coordinate)) continue;
             if (!placed.always && !view.intersects(chunk.lowerLeft + placed.translation - margin, chunk.upperRight + placed.translation + margin)) continue;
 
-            auto polygons = chunkPolygons(layer, chunk);
-            if (polygons.empty()) continue;
             auto key = Key{placed.identity, coordinate};
             active.insert(key);
             auto& group = groups_[key];
             const auto origin = chunk.lowerLeft + placed.translation;
+            const auto signature = detail::tileCollisionSignature(layer, chunk);
+            if (group.cached && group.signature == signature) {
+                if (group.body && group.origin != origin) world_.setBodyTransform(group.body, origin, 0);
+                group.origin = origin;
+                continue;
+            }
+            ++geometryBuilds_;
+            auto polygons = chunkPolygons(layer, chunk);
+            group.cached = true; group.signature = signature;
+            if (polygons.empty()) {
+                world_.destroyBody(group.body); group.body = 0;
+                group.polygons.clear(); group.origin = origin;
+                continue;
+            }
             if (group.body && group.polygons == polygons) {
                 if (group.origin != origin) world_.setBodyTransform(group.body, origin, 0);
                 group.origin = origin;

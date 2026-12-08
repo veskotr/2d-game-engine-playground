@@ -24,6 +24,7 @@ add_library(sle_engine STATIC
     src/TiledMapLoader.cpp
     src/TileLayerLoader.cpp
     src/TilemapLoader.cpp
+    src/TilemapStreamingSystem.cpp
     src/TileCollisionSystem.cpp
     src/CameraSystem.cpp
     src/Runtime.cpp

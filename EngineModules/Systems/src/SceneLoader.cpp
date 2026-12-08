@@ -124,8 +124,9 @@ sle::core::Result<bool> SceneLoader::loadData(const nlohmann::json& data, sle::e
                     if (name == "Tilemap") {
                         const auto asset = patch.values.value("asset", "");
                         if (asset.empty()) throw std::invalid_argument("Tilemap asset is required");
-                        tilemapPlacements.push_back({entity.getID(), asset,
-                            detail::loadTilemap(asset, assetLookup, textureFilter, allowMissingTiles, true)});
+                        auto placement = detail::loadTilemap(asset, assetLookup, textureFilter, allowMissingTiles, true);
+                        placement.entityId = entity.getID();
+                        tilemapPlacements.push_back(std::move(placement));
                     }
                     if (patch.legacyMass)
                         registry.getComponent<components::RigidBodyComponent>(entity)->mass = *patch.legacyMass;

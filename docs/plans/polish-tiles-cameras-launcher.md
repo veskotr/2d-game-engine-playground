@@ -1,6 +1,6 @@
 # Polish pass: tiles, activity, cameras, launcher, editor UI
 
-Status: **Phases 0–3 implemented** (Phase 3 reviewed and validated 2026-12-07; see [completion record](tilemap-assets-phase3.md#completion-record--2026-12-07)). Phases 4–10 remain planned.
+Status: **Phases 0–4 implemented** (Phase 3 reviewed and validated 2026-12-07; see [completion record](tilemap-assets-phase3.md#completion-record--2026-12-07)). Phase 4 implementation and current validation are tracked in [its plan](tile-palette-streaming-phase4.md). Phases 5–10 remain planned.
 This plan sets the structure so each track can land gradually, one phase at a
 time. The user's notes from real use go in the feedback log at the end.
 

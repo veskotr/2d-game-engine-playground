@@ -1,4 +1,20 @@
-# Chunk activity and gameplay state
+# Chunk streaming and gameplay state
+
+## Native map chunk streaming
+
+Native `Tilemap` placements use the asset's `streaming` settings. `always` keeps all
+terrain; `aroundFocus` loads a square chunk window around the game camera center
+and retains previously loaded chunks through the larger unload radius. Translation
+is subtracted before selecting chunks, and each placement owns its window. Native
+terrain collision follows the same residency as rendering, including off-screen
+chunks still inside the window. Legacy inline/Tiled activation below remains separate.
+
+The editor shows all authored cells while stopped. Shared streaming edits use scene
+history and save with the map. Parsed cells/atlas assets stay resident; cached draw
+models and terrain bodies are evicted on stream-out. Unchanged active chunks reuse
+models and merged collision geometry, including when a map moves.
+
+## Chunk activity and gameplay state
 
 `ChunkSceneRuntimeState` updates camera-driven activity before simulation.
 `ChunkActivationController` writes only the runtime `suspendedSubsystems` mask on

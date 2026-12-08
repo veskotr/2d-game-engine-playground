@@ -187,6 +187,23 @@ class TilemapWorkspaceTest {
         assertEquals("Original", scene.name)
     }
 
+    @Test fun streamingSettingsUseSharedHistoryAndPersistWithTheMap() {
+        val path = file()
+        val scene = SceneWorkspaceState(emptyMap()) { it }
+        scene.placeTilemap(path)
+        scene.setTilemapStreaming("aroundFocus", 8, 1, 3)
+        assertEquals("aroundFocus", scene.activeTilemap()!!.document.source.getValue("streaming").jsonObject.getValue("mode").jsonPrimitive.content)
+        scene.undo()
+        assertEquals("always", scene.activeTilemap()!!.document.source.getValue("streaming").jsonObject.getValue("mode").jsonPrimitive.content)
+        scene.redo(); scene.saveTilemaps()
+        val saved = TilemapDraft.open(path).document.source.getValue("streaming").jsonObject
+        assertEquals(8, saved.getValue("chunkCells").jsonPrimitive.int)
+        assertEquals(1, saved.getValue("loadRadius").jsonPrimitive.int)
+        assertEquals(3, saved.getValue("unloadRadius").jsonPrimitive.int)
+        assertFailsWith<IllegalArgumentException> { scene.setTilemapStreaming("aroundFocus", 8, 4, 2) }
+        assertFalse(scene.activeTilemap()!!.dirty)
+    }
+
     private fun legacy(origin: Vec2, id: Int = 1) = buildJsonObject {
         put("id", "%08d-1111-4111-8111-111111111111".format(id)); put("name", "Ground $id")
         put("tileset", set); put("drawOrder", id); put("pixelsPerUnit", 1)

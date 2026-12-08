@@ -404,7 +404,29 @@ private fun launchEditor(args: Array<String>) = application {
                         { canvas }, workspace.tools, { observedAssets }, { observedAssetCommands }, { observedTileLayers },
                         paletteBesideDetails = {
                             manager.layout.tabs().any { PanelId("inspector") in it.panels && it.active == PanelId("tilePalette") }
-                        }, bounds = shellBounds)
+                        }, bounds = shellBounds, paletteHostingCheck = {
+                            val panel = PanelId("tilePalette")
+                            val group = manager.layout.tabs().single { panel in it.panels }
+                            val index = group.panels.indexOf(panel)
+                            val top = window.isAlwaysOnTop
+                            suspend fun awaitPalette(message: String, condition: () -> Boolean) {
+                                repeat(100) { if (condition()) return; delay(30) }
+                                error(message)
+                            }
+                            try {
+                                window.isAlwaysOnTop = false
+                                manager.detachPanel(panel)
+                                awaitPalette("Tile Palette did not detach") {
+                                    manager.hostFor(panel)?.let { it != manager.layout.mainHost && manager.boundWindows()[it]?.isShowing == true } == true
+                                }
+                                manager.focusPanel(panel)
+                                delay(250)
+                                manager.movePanel(panel, sle.editor.workspace.DockTarget.Tab(group.group, index))
+                                awaitPalette("Tile Palette did not redock") { manager.hostFor(panel) == manager.layout.mainHost }
+                                manager.focusPanel(panel)
+                                delay(250)
+                            } finally { window.isAlwaysOnTop = top }
+                        })
                     watchdog?.stop()
                     exitApplication()
                 } catch (failure: Throwable) { canvas?.stopRendering(); failure.printStackTrace(); exitProcess(1) }
@@ -1239,7 +1261,8 @@ private fun launchEditor(args: Array<String>) = application {
                                 else -> sle.editor.ui.TilePaintingControls(tileScene, tileProject, assets?.snapshot,
                                     tileOptions, workspace.tools, activate = {
                                         workspace.tools.activate(sle.editor.viewport.tools.ViewportToolId.Tiles)
-                                    }, newTileset = { assetCommands?.newTileset?.invoke() })
+                                    }, newTileset = { assetCommands?.newTileset?.invoke() },
+                                    measured = { id -> Modifier.onGloballyPositioned { if (freshTileSmoke) shellBounds[id] = it.boundsInWindow() } })
                             }
                         },
                         PanelId("console") to {

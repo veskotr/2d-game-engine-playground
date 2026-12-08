@@ -162,3 +162,11 @@ even for maps without layers, so broken replacements fail before publication.
 cells into local runtime partitions. Placement views apply current entity
 translation consistently to rendering, preview bounds, and terrain collision;
 see [tilemap placement](../topics/Scenes.md#tilemap-assets-and-placement).
+`TilemapStreamingSystem` selects per-placement chunk residency around the game
+camera before physics, with a larger retention radius. Rendering consumes that
+residency; paused/new placements initialize from the game camera even if Scene
+renders first. Full authoring and streamed Game views retain separate render caches.
+Local models and merged collision polygons use content signatures, so direct
+resolved-data edits invalidate only affected chunks. Both systems expose cumulative
+`geometryBuildCount()` diagnostics; translations and unchanged frames reuse geometry.
+Source cells and textures remain resident; this is derived-resource streaming.

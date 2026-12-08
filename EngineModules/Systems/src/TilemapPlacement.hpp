@@ -17,9 +17,11 @@ struct TileLayerView
     bool always = false;
     bool rendering = true;
     bool collision = true;
+    const std::set<entity::TileCoordinate>* residents = nullptr;
+    bool resident(entity::TileCoordinate coordinate) const { return !residents || residents->contains(coordinate); }
 };
 
-template<class Visitor> void visitTileLayers(entity::Scene& scene, Visitor&& visitor)
+template<class Visitor> void visitTileLayers(entity::Scene& scene, Visitor&& visitor, bool applyStreaming = true)
 {
     for (const auto& layer : scene.getTileLayers())
         visitor(TileLayerView{&layer, {}, "legacy:" + layer.id, layer.drawOrder, false});
@@ -43,7 +45,8 @@ template<class Visitor> void visitTileLayers(entity::Scene& scene, Visitor&& vis
                 static_cast<std::uint32_t>(checked), true,
                 entity::isChunkActive(registry, owner, components::ChunkSubsystem::Rendering),
                 entity::isChunkActive(registry, owner, components::ChunkSubsystem::Collision) &&
-                    entity::isChunkActive(registry, owner, components::ChunkSubsystem::Physics)});
+                    entity::isChunkActive(registry, owner, components::ChunkSubsystem::Physics),
+                applyStreaming && placement.streaming.aroundFocus ? &placement.residentChunks : nullptr});
         }
     }
 }

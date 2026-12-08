@@ -229,7 +229,7 @@ internal suspend fun runProjectDistributionSmoke(window: JFrame,canvas: ()->Engi
         val converted = convertLegacyTilemap("Shared terrain", legacy,
             listOf(TilePalette(tilesetReference, 16, 16, emptyList())))
         val mapPath = room.assets.resolve("Shared.tilemap.json")
-        sle.editor.project.assets.ProjectAssetOperations(room).createFile("Shared.tilemap.json", converted.map.serialize().encodeToByteArray())
+        sle.editor.project.assets.ProjectAssetOperations(room).createFile("Shared.tilemap.json", converted.map.withStreaming("aroundFocus", 8, 1, 2).serialize().encodeToByteArray())
         val mapId = AssetIdentity.read(AssetIdentity.sidecar(mapPath))
         val placing = EntityDocument(name = "Shared terrain", components = buildJsonObject {
             putJsonObject("Tilemap") { put("asset", mapPath.toString().replace('\\', '/')); put("sortingOffset", 0) }
@@ -255,6 +255,12 @@ internal suspend fun runProjectDistributionSmoke(window: JFrame,canvas: ()->Engi
             ZipFile(game.folder.resolve(path).toFile()).use { archive ->
                 check((archive.getEntry("assets/Shared.prefab.json") != null) == (path == "shared.slepkg"))
                 check((archive.getEntry("assets/Shared.tilemap.json") != null) == (path == "shared.slepkg"))
+                archive.getEntry("assets/Shared.tilemap.json")?.let { entry ->
+                    val savedMap = TilemapDocument.parse(archive.getInputStream(entry).bufferedReader().use { it.readText() })
+                    check(savedMap.source.getValue("streaming").jsonObject == buildJsonObject {
+                        put("mode", "aroundFocus"); put("chunkCells", 8); put("loadRadius", 1); put("unloadRadius", 2)
+                    })
+                }
             }
         }
         val moved = Files.move(game.folder, source.resolve("Moved Room"))
